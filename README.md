@@ -1,6 +1,19 @@
+<div align="center">
+
+<img src="./docs/img/icon.png" alt="icon" height="150">
+
 # Chess threat board
 
+[![HTML5](https://img.shields.io/badge/HTML5-E34F26.svg?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
+[![CSS3](https://img.shields.io/badge/CSS3-1572B6.svg?logo=css3&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/CSS)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E.svg?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
+
 An interactive chess board that marks checks, captures, threats and loose pieces in any position. It runs as a single HTML file.
+
+</div>
+
+> [!NOTE]
+> Try it now!: <https://marfullsen.github.io/chess-threat-board/>
 
 ## Features
 
@@ -10,6 +23,10 @@ An interactive chess board that marks checks, captures, threats and loose pieces
 - Load a full FEN position or a PGN move list
 - Turn each layer of marks on or off
 - Read the same marks as a text list below the board
+
+<div align="center">
+  <img src="./docs/img/chess-threat.png" alt="chess" width="550">
+</div>
 
 ## Marks
 
@@ -33,6 +50,10 @@ Open `index.html` in a modern browser. You need an internet connection, because 
 Each capture is followed by recaptures on the same square, using the cheapest legal piece. Either side may stop when recapturing would not pay.
 
 Piece values are pawn 1, knight 3, bishop 3, rook 5 and queen 9.
+
+<div align="center">
+  <img src="./docs/img/chess-threat-full.png" alt="chess" width="550">
+</div>
 
 ## Limitations
 
