@@ -1,170 +1,463 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chess threat board</title>
-<meta name="search" content="An interactive chess board that draws arrows for winning captures, even trades, opponent threats and checks, and circles loose pieces. Step through a short opening with an early queen raid, tap to move, or paste a FEN or PGN. A tactics trainer and threat visualizer.">
-<style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef1ee;--fg:#17211c;--card:#fff;--lt:#e4e7d8;--dk:#83988a}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121815;--fg:#e4ebe6;--card:#1d2621;--lt:#bcc4b3;--dk:#566b5e}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#121815;--fg:#e4ebe6;--card:#1d2621;--lt:#bcc4b3;--dk:#566b5e}
-*{box-sizing:inherit}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
-main{max-width:480px;margin:auto;padding:14px}
-h1{font:700 1.6rem Georgia,serif;margin:0 0 6px}
-#wrap{position:relative;container-type:inline-size;margin:8px 0}
-#board{display:grid;grid-template-columns:repeat(8,1fr)}
-.sq{aspect-ratio:1;min-width:0;border:0;border-radius:0;padding:0;background:var(--lt);font-size:9.6cqw;line-height:1;position:relative;cursor:pointer}
-.sq.d{background:var(--dk)}
-.sq.sel{box-shadow:inset 0 0 0 4px #f5c542}
-.w{color:#fff;text-shadow:0 0 2px #000,0 0 1px #000,0 0 1px #000}
-.k{color:#111;text-shadow:0 0 2px #fff}
-.sq small{position:absolute;font-size:9px;color:#17211c}
-.sq .r{left:2px;top:1px}.sq .f{right:2px;bottom:1px}
-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-button.c,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--dk);border-radius:6px;padding:8px 12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
-label{display:flex;align-items:center;gap:5px}
-textarea{width:100%}
-#list p{margin:4px 0}
-</style></head><body><main>
-<h1>Chess threat board</h1>
-<div id="status" aria-live="polite"></div>
-<div id="wrap"><div id="board"></div><svg id="ov" viewBox="0 0 8 8"></svg></div>
-<div class="row"><button class="c" id="back">Back</button><button class="c" id="next">Next</button><button class="c" id="reset">Reset game</button></div>
-<div class="row" id="layers"></div>
-<div id="list"></div>
-<p>Tap a piece, then a square, to try a move. Or paste a position (FEN) or a game (PGN):</p>
-<textarea id="inp" rows="3" aria-label="FEN or PGN"></textarea>
-<div class="row"><button class="c" id="load">Load</button><span id="err" role="alert"></span></div>
-</main>
-<script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.js" integrity="sha384-2D/YG6ZVRMpAIE2PL+zjrxBjvzCSytPKkNUB1Ut84ncxjOuTSrkoO66SGAKjsec3" crossorigin="anonymous"></script>
-<script>
-const $=id=>document.getElementById(id);
-const F='abcdefgh',V={p:1,n:3,b:3,r:5,q:9,k:100};
-const G={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
-const LAYERS={check:['Checks','#2563eb',.12],win:['Winning captures','#15803d',.11],even:['Even trades','#eab308',.11],threat:['Their threats','#dc2626',.12],loose:['Loose pieces','#c026d3']};
-const SQ=[];for(let r=8;r;r--)for(const f of F)SQ.push(f+r);
-let fens,i,sel=null;
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chess threat board</title>
+  <meta name="description" content="An interactive chess board that draws arrows for winning captures, even trades, opponent threats and checks, and circles loose pieces. Step through Scholar’s Mate, tap to move, or paste a FEN or PGN. A tactics trainer and threat visualizer.">
+  <style>
+    :root {
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      --bg: #eef1ee;
+      --fg: #17211c;
+      --card: #fff;
+      --lt: #e4e7d8;
+      --dk: #83988a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #121815;
+        --fg: #e4ebe6;
+        --card: #1d2621;
+        --lt: #bcc4b3;
+        --dk: #566b5e;
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #121815;
+      --fg: #e4ebe6;
+      --card: #1d2621;
+      --lt: #bcc4b3;
+      --dk: #566b5e;
+    }
+    * { box-sizing: inherit; }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+    main { max-width: 480px; margin: auto; padding: 14px; }
+    h1 { font: 700 1.6rem Georgia, serif; margin: 0 0 6px; }
+    #wrap { position: relative; container-type: inline-size; margin: 8px 0; }
+    #board { display: grid; grid-template-columns: repeat(8, 1fr); }
+    .sq {
+      aspect-ratio: 1;
+      min-width: 0;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      background: var(--lt);
+      font-size: 9.6cqw;
+      line-height: 1;
+      position: relative;
+      cursor: pointer;
+    }
+    .sq.d { background: var(--dk); }
+    .sq.sel { box-shadow: inset 0 0 0 4px #f5c542; }
+    .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000, 0 0 1px #000; }
+    .k { color: #111; text-shadow: 0 0 2px #fff; }
+    .sq small { position: absolute; font-size: 9px; color: #17211c; }
+    .sq .r { left: 2px; top: 1px; }
+    .sq .f { right: 2px; bottom: 1px; }
+    svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    button.c, textarea {
+      font: inherit;
+      color: var(--fg);
+      background: var(--card);
+      border: 1px solid var(--dk);
+      border-radius: 6px;
+      padding: 8px 12px;
+    }
+    button.c { cursor: pointer; }
+    button.c:disabled { opacity: 0.45; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+    label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    textarea { width: 100%; }
+    #list p { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Chess threat board</h1>
+    <div id="status" aria-live="polite"></div>
+    <div id="wrap">
+      <div id="board" role="grid" aria-label="Chess board"></div>
+      <svg id="ov" viewBox="0 0 8 8" aria-hidden="true"></svg>
+    </div>
+    <div class="row">
+      <button class="c" id="back" type="button">Back</button>
+      <button class="c" id="next" type="button">Next</button>
+      <button class="c" id="reset" type="button">Scholar’s Mate</button>
+    </div>
+    <div class="row" id="layers"></div>
+    <div id="list"></div>
+    <p>Tap a piece, then a square, to try a move. Or paste a position (FEN) or a game (PGN):</p>
+    <textarea id="inp" rows="3" aria-label="FEN or PGN"></textarea>
+    <div class="row">
+      <button class="c" id="load" type="button">Load</button>
+      <span id="err" role="alert"></span>
+    </div>
+  </main>
 
-const NAMES={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
-const rank=m=>m.san.endsWith('#')?2:m.san.endsWith('+')?1:0;
-// keep an underpromotion only when it checks or mates harder than queening
-const legal=g=>{const a=g.moves({verbose:true}),q={};a.forEach(m=>{if(m.promotion==='q')q[m.from+m.to]=rank(m)});return a.filter(m=>!m.promotion||m.promotion==='q'||rank(m)>q[m.from+m.to])};
-const victim=m=>m.flags.includes('e')?m.to[0]+m.from[1]:m.to;
-// material result of a capture, assuming each side recaptures with its cheapest piece only when it pays
-function gain(g,m){g.move(m.san);const r=(V[m.captured]||0)+(m.promotion?V[m.promotion]-1:0)-best(g,m.to);g.undo();return r}
-function best(g,sq){const c=legal(g).filter(m=>m.to===sq&&m.captured).sort((a,b)=>V[a.piece]-V[b.piece]);return c.length?Math.max(0,gain(g,c[0])):0}
+  <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.js" integrity="sha384-2D/YG6ZVRMpAIE2PL+zjrxBjvzCSytPKkNUB1Ut84ncxjOuTSrkoO66SGAKjsec3" crossorigin="anonymous"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const F = 'abcdefgh';
+    const V = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+    const G = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
+    const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+    const LAYERS = {
+      check:  ['Checks', '#2563eb', 0.11],
+      win:    ['Winning captures', '#15803d', 0.105],
+      even:   ['Even trades', '#eab308', 0.105],
+      threat: ['Their threats', '#dc2626', 0.11],
+      loose:  ['Loose pieces', '#c026d3']
+    };
+    const SQ = [];
+    for (let r = 8; r; r--) for (const f of F) SQ.push(f + r);
 
-function attacks(g,from,to){
-  const p=g.get(from),dx=F.indexOf(to[0])-F.indexOf(from[0]),dy=to[1]-from[1],ax=Math.abs(dx),ay=Math.abs(dy);
-  if(!ax&&!ay)return false;
-  if(p.type==='p')return ax===1&&dy===(p.color==='w'?1:-1);
-  if(p.type==='n')return ax*ay===2;
-  if(p.type==='k')return ax<2&&ay<2;
-  const diag=ax===ay,line=!ax||!ay;
-  if(!(p.type==='b'?diag:p.type==='r'?line:diag||line))return false;
-  for(let k=1;k<Math.max(ax,ay);k++)if(g.get(F[F.indexOf(from[0])+Math.sign(dx)*k]+(+from[1]+Math.sign(dy)*k)))return false;
-  return true;
-}
-const flip=fen=>{const f=fen.split(' ');f[1]=f[1]==='w'?'b':'w';f[3]='-';return f.join(' ')};
+    let fens = [];
+    let i = 0;
+    let sel = null;
+    let data = null;
 
-function analyse(fen){
-  const g=new Chess(fen),marks=[],notes={check:[],win:[],even:[],threat:[],loose:[]};
-  let losing=0;
-  const add=(k,m)=>{marks.push({k,from:m.from,to:m.to});notes[k].push(m.san)};
-  const hot=new Set(),o=g.in_check()?null:new Chess(flip(fen));
-  legal(g).forEach(m=>{
-    if(rank(m))add('check',m);
-    if(m.captured){const r=gain(g,m);if(r>0){add('win',m);hot.add(victim(m))}else if(r===0)add('even',m);else losing++}
-  });
-  if(o)legal(o).forEach(m=>{const r=m.captured?gain(o,m):0;if(r>0)hot.add(victim(m));if(rank(m)===2||r>0)add('threat',m)});
-  SQ.forEach(s=>{
-    const p=g.get(s);if(!p||p.type==='k')return;
-    let a=0,d=0,low=99;
-    SQ.forEach(t=>{const q=g.get(t);if(q&&attacks(g,t,s)){if(q.color===p.color)d++;else{a++;low=Math.min(low,V[q.type])}}});
-    // in check the opponent's captures can't be generated, so estimate for the side to move
-    const h=hot.has(s)||(!o&&p.color===g.turn()&&a>0&&(!d||a>d||low<V[p.type]));
-    if(h||!d){marks.push({k:'loose',to:s,hot:h});notes.loose.push((p.type==='p'?'':p.type.toUpperCase())+s+(h?' (can be won)':' (undefended)'))}
-  });
-  return{g,marks,notes,losing};
-}
+    // Check/mate rank helper
+    const rank = m => (m.san.endsWith('#') ? 2 : m.san.endsWith('+') ? 1 : 0);
 
-const xy=s=>[F.indexOf(s[0])+.5,8.5-s[1]];
-let data;
-function draw(){
-  const on=k=>$('L'+k).checked;
-  let out='<defs>';
-  for(const k in LAYERS)out+=`<marker id="m-${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0L10 5L0 10z" fill="${LAYERS[k][1]}"/></marker>`;
-  out+='</defs>';
-  $('list').innerHTML='';
-  const seen={};
-  for(const k in LAYERS){
-    if(!on(k))continue;
-    const [name,col,w]=LAYERS[k];
-    data.marks.filter(m=>m.k===k).forEach(m=>{
-      const [x,y]=xy(m.to);
-      if(k==='loose'){out+=`<circle cx="${x}" cy="${y}" r=".46" fill="none" stroke="${col}" stroke-width=".06" stroke-dasharray="${m.hot?'none':'.12 .1'}"/>`;return}
-      // arrows sharing two squares bow apart so every color shows
-      const key=[m.from,m.to].sort().join(''),n=seen[key]=(seen[key]||0)+1;
-      const [a,b]=xy(m.from),len=Math.hypot(x-a,y-b),bend=(n-1)*.8;
-      const cx=(a+x)/2-(y-b)/len*bend,cy=(b+y)/2+(x-a)/len*bend,e=Math.hypot(x-cx,y-cy);
-      out+=`<path d="M${a} ${b}Q${cx} ${cy} ${x-(x-cx)/e*.3} ${y-(y-cy)/e*.3}" fill="none" stroke="${col}" stroke-width="${w}" opacity=".85" marker-end="url(#m-${k})"/>`;
+    // Keep an underpromotion only when it checks or mates harder than queening
+    const legal = g => {
+      const a = g.moves({ verbose: true });
+      const q = {};
+      a.forEach(m => { if (m.promotion === 'q') q[m.from + m.to] = rank(m); });
+      return a.filter(m => !m.promotion || m.promotion === 'q' || rank(m) > q[m.from + m.to]);
+    };
+
+    const victim = m => (m.flags.includes('e') ? m.to[0] + m.from[1] : m.to);
+
+    // Material result of a capture, assuming each side recaptures with its cheapest piece only when it pays
+    function gain(g, m) {
+      g.move(m.san);
+      const r = (V[m.captured] || 0) + (m.promotion ? V[m.promotion] - 1 : 0) - best(g, m.to);
+      g.undo();
+      return r;
+    }
+
+    function best(g, sq) {
+      const c = legal(g)
+        .filter(m => m.to === sq && m.captured)
+        .sort((a, b) => V[a.piece] - V[b.piece]);
+      return c.length ? Math.max(0, gain(g, c[0])) : 0;
+    }
+
+    function attacks(g, from, to) {
+      const p = g.get(from);
+      const dx = F.indexOf(to[0]) - F.indexOf(from[0]);
+      const dy = to[1] - from[1];
+      const ax = Math.abs(dx);
+      const ay = Math.abs(dy);
+      if (!ax && !ay) return false;
+      if (p.type === 'p') return ax === 1 && dy === (p.color === 'w' ? 1 : -1);
+      if (p.type === 'n') return ax * ay === 2;
+      if (p.type === 'k') return ax < 2 && ay < 2;
+      const diag = ax === ay;
+      const line = !ax || !ay;
+      if (!(p.type === 'b' ? diag : p.type === 'r' ? line : diag || line)) return false;
+      for (let k = 1; k < Math.max(ax, ay); k++) {
+        if (g.get(F[F.indexOf(from[0]) + Math.sign(dx) * k] + (+from[1] + Math.sign(dy) * k))) return false;
+      }
+      return true;
+    }
+
+    const flip = fen => {
+      const f = fen.split(' ');
+      f[1] = f[1] === 'w' ? 'b' : 'w';
+      f[3] = '-';
+      return f.join(' ');
+    };
+
+    function analyse(fen) {
+      const g = new Chess(fen);
+      const marks = [];
+      const notes = { check: [], win: [], even: [], threat: [], loose: [] };
+      let losing = 0;
+      const add = (k, m) => {
+        marks.push({ k, from: m.from, to: m.to });
+        notes[k].push(m.san);
+      };
+      const hot = new Set();
+      const o = g.in_check() ? null : new Chess(flip(fen));
+
+      legal(g).forEach(m => {
+        if (rank(m)) add('check', m);
+        if (m.captured) {
+          const r = gain(g, m);
+          if (r > 0) {
+            add('win', m);
+            hot.add(victim(m));
+          } else if (r === 0) {
+            add('even', m);
+          } else {
+            losing++;
+          }
+        }
+      });
+
+      if (o) {
+        legal(o).forEach(m => {
+          const r = m.captured ? gain(o, m) : 0;
+          if (r > 0) hot.add(victim(m));
+          if (rank(m) === 2 || r > 0) add('threat', m);
+        });
+      }
+
+      SQ.forEach(s => {
+        const p = g.get(s);
+        if (!p || p.type === 'k') return;
+        let a = 0, d = 0, low = 99;
+        SQ.forEach(t => {
+          const q = g.get(t);
+          if (q && attacks(g, t, s)) {
+            if (q.color === p.color) d++;
+            else {
+              a++;
+              low = Math.min(low, V[q.type]);
+            }
+          }
+        });
+        // In check the opponent's captures can't be generated, so estimate for the side to move
+        const h = hot.has(s) || (!o && p.color === g.turn() && a > 0 && (!d || a > d || low < V[p.type]));
+        if (h || !d) {
+          marks.push({ k: 'loose', to: s, hot: h });
+          notes.loose.push((p.type === 'p' ? '' : p.type.toUpperCase()) + s + (h ? ' (can be won)' : ' (undefended)'));
+        }
+      });
+
+      return { g, marks, notes, losing };
+    }
+
+    const xy = s => [F.indexOf(s[0]) + 0.5, 8.5 - s[1]];
+
+    function draw() {
+      const on = k => $('L' + k).checked;
+
+      // Arrowhead markers with widened viewBox and aliceblue stroke so outlines don't clip
+      let out = '<defs>';
+      for (const k in LAYERS) {
+        out += `<marker id="m-${k}" viewBox="-1 -1 12 12" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto">` +
+               `<path d="M0 0L10 5L0 10z" fill="${LAYERS[k][1]}" stroke="aliceblue" stroke-width="1" stroke-linejoin="round"/>` +
+               `</marker>`;
+      }
+      out += '</defs>';
+      $('list').innerHTML = '';
+
+      const activeArrows = data.marks.filter(m => m.k !== 'loose' && on(m.k));
+
+      // Group arrows by target, origin, and unordered square pair
+      const byTo = new Map();
+      const byFrom = new Map();
+      const byPair = new Map();
+      activeArrows.forEach(m => {
+        if (!byTo.has(m.to)) byTo.set(m.to, []);
+        byTo.get(m.to).push(m);
+        if (!byFrom.has(m.from)) byFrom.set(m.from, []);
+        byFrom.get(m.from).push(m);
+        const pair = [m.from, m.to].sort().join('-');
+        if (!byPair.has(pair)) byPair.set(pair, []);
+        byPair.get(pair).push(m);
+      });
+
+      // Draw loose-piece circles underneath arrows
+      if (on('loose')) {
+        const [name, col] = LAYERS.loose;
+        data.marks.filter(m => m.k === 'loose').forEach(m => {
+          const [x, y] = xy(m.to);
+          out += `<circle cx="${x}" cy="${y}" r=".46" fill="none" stroke="${col}" stroke-width=".06" stroke-dasharray="${m.hot ? 'none' : '.12 .1'}"/>`;
+        });
+        if (data.notes.loose.length) {
+          const p = document.createElement('p');
+          p.style.cssText = 'border-left:4px solid ' + col + ';padding-left:8px';
+          p.textContent = name + ': ' + data.notes.loose.join(', ');
+          $('list').append(p);
+        }
+      }
+
+      // Draw curved quadratic Bézier + origin/target fan-out arrows
+      activeArrows.forEach(m => {
+        const [x1, y1] = xy(m.from);
+        const [x2, y2] = xy(m.to);
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const dist = Math.hypot(dx, dy) || 1;
+        const px = -dy / dist;
+        const py = dx / dist;
+
+        // Origin/target fan-out with stronger separation on close/diagonal moves
+        const toList = byTo.get(m.to);
+        const fromList = byFrom.get(m.from);
+        const toRank = toList.indexOf(m) - (toList.length - 1) / 2;
+        const fromRank = fromList.indexOf(m) - (fromList.length - 1) / 2;
+        const closeBoost = dist < 2.1 ? 1.35 : 1;
+        const toFan = toList.length > 1 ? Math.min(0.14, 0.075 * closeBoost) * toRank : 0;
+        const fromFan = fromList.length > 1 ? Math.min(0.11, 0.055 * closeBoost) * fromRank : 0;
+
+        const sx = x1 + px * fromFan;
+        const sy = y1 + py * fromFan;
+        const ex0 = x2 + px * toFan;
+        const ey0 = y2 + py * toFan;
+
+        // Canonical centered quadratic Bézier curve for arrows sharing the same square pair
+        const pairKey = [m.from, m.to].sort().join('-');
+        const [sA, sB] = pairKey.split('-');
+        const [ax, ay] = xy(sA);
+        const [bx, by] = xy(sB);
+        const pLen = Math.hypot(bx - ax, by - ay) || 1;
+        const cnx = -(by - ay) / pLen;
+        const cny = (bx - ax) / pLen;
+        const pairList = byPair.get(pairKey);
+        const pairRank = pairList.indexOf(m) - (pairList.length - 1) / 2;
+
+        // Bend symmetrically outward using the canonical normal (no dir cancellation)
+        // so opposite-direction arrows form a repeat-icon loop (↻/⇄)
+        const bend = pairList.length > 1
+          ? pairRank * Math.min(0.65, dist * 0.55)
+          : 0;
+
+        const cx = (sx + ex0) / 2 + cnx * bend;
+        const cy = (sy + ey0) / 2 + cny * bend;
+
+        // Compute pullback endpoint along final tangent so marker-end doesn't overshoot target square
+        const tx = ex0 - cx;
+        const ty = ey0 - cy;
+        const tLen = Math.hypot(tx, ty) || 1;
+        const ex = ex0 - (tx / tLen) * 0.27;
+        const ey = ey0 - (ty / tLen) * 0.27;
+
+        const [, col, w] = LAYERS[m.k];
+        const d = pairList.length > 1
+          ? `M${sx.toFixed(3)} ${sy.toFixed(3)}Q${cx.toFixed(3)} ${cy.toFixed(3)} ${ex.toFixed(3)} ${ey.toFixed(3)}`
+          : `M${sx.toFixed(3)} ${sy.toFixed(3)}L${ex.toFixed(3)} ${ey.toFixed(3)}`;
+        out += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" opacity=".88" marker-end="url(#m-${m.k})"/>`;
+      });
+
+      // Render color-coded layer notes below the board
+      for (const k in LAYERS) {
+        if (k === 'loose' || !on(k) || !data.notes[k].length) continue;
+        const [name, col] = LAYERS[k];
+        const p = document.createElement('p');
+        p.style.cssText = 'border-left:4px solid ' + col + ';padding-left:8px';
+        p.textContent = name + ': ' + data.notes[k].join(', ');
+        $('list').append(p);
+      }
+
+      $('ov').innerHTML = out;
+    }
+
+    function paint() {
+      const g = data.g;
+      SQ.forEach(s => {
+        const f = F.indexOf(s[0]);
+        const r = +s[1];
+        const p = g.get(s);
+        const b = cells[s];
+        b.className = 'sq' + ((f + r) % 2 ? ' d' : '') + (s === sel ? ' sel' : '');
+        b.setAttribute(
+          'aria-label',
+          s + ', ' + (p ? (p.color === 'w' ? 'white ' : 'black ') + NAMES[p.type] : 'empty') + (s === sel ? ', selected' : '')
+        );
+        b.innerHTML =
+          (p ? `<span aria-hidden="true" class="${p.color === 'w' ? 'w' : 'k'}">${G[p.type]}\uFE0E</span>` : '') +
+          (f === 0 ? `<small class="r">${r}</small>` : '') +
+          (r === 1 ? `<small class="f">${s[0]}</small>` : '');
+      });
+    }
+
+    function show() {
+      sel = null;
+      data = analyse(fens[i]);
+      const g = data.g;
+      const side = g.turn() === 'w' ? 'White' : 'Black';
+      $('status').textContent = g.in_checkmate()
+        ? side + ' is checkmated.'
+        : side + ' to move' + (g.in_check() ? ', in check' : '') + (data.losing ? '. Losing captures hidden: ' + data.losing : '') + '.';
+      $('back').disabled = !i;
+      $('next').disabled = i === fens.length - 1;
+      paint();
+      draw();
+    }
+
+    function tap(s) {
+      const g = new Chess(fens[i]);
+      if (sel && g.move({ from: sel, to: s, promotion: 'q' })) {
+        fens = fens.slice(0, i + 1).concat(g.fen());
+        i++;
+        return show();
+      }
+      const p = g.get(s);
+      sel = p && p.color === g.turn() ? s : null;
+      paint();
+    }
+
+    function scholar() {
+      const g = new Chess();
+      fens = [g.fen()];
+      ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Qf6', 'Qxe5+', 'Be7'].forEach(m => {
+        g.move(m);
+        fens.push(g.fen());
+      });
+      i = fens.length - 1;
+      show();
+    }
+
+    function load() {
+      const s = $('inp').value.trim();
+      const t = new Chess();
+      $('err').textContent = '';
+      if (t.load(s)) {
+        const board = s.split(' ')[0];
+        if (board.split('K').length !== 2 || board.split('k').length !== 2 || new Chess(flip(s)).in_check()) {
+          $('err').textContent = 'That position isn’t legal. Check the kings and whose turn it is.';
+          return;
+        }
+        fens = [s];
+      } else if (t.load_pgn(s, { sloppy: true }) && t.history().length) {
+        fens = [t.fen()];
+        while (t.undo()) fens.unshift(t.fen());
+      } else {
+        $('err').textContent = 'Couldn’t read that. Paste a full six-part FEN or a PGN move list.';
+        return;
+      }
+      i = 0;
+      show();
+    }
+
+    // Create persistent 64 square buttons once to preserve keyboard focus
+    const cells = {};
+    SQ.forEach(s => {
+      const b = cells[s] = document.createElement('button');
+      b.type = 'button';
+      b.onclick = () => tap(s);
+      $('board').append(b);
     });
-    if(data.notes[k].length){const p=document.createElement('p');p.style.cssText='border-left:4px solid '+col+';padding-left:8px';p.textContent=name+': '+data.notes[k].join(', ');$('list').append(p)}
-  }
-  $('ov').innerHTML=out;
-}
 
-function paint(){
-  const g=data.g;
-  SQ.forEach(s=>{
-    const f=F.indexOf(s[0]),r=+s[1],p=g.get(s),b=cells[s];
-    b.className='sq'+((f+r)%2?' d':'')+(s===sel?' sel':'');
-    b.setAttribute('aria-label',s+', '+(p?(p.color==='w'?'white ':'black ')+NAMES[p.type]:'empty')+(s===sel?', selected':''));
-    b.innerHTML=(p?`<span aria-hidden="true" class="${p.color==='w'?'w':'k'}">${G[p.type]}\uFE0E</span>`:'')+(f===0?`<small class="r">${r}</small>`:'')+(r===1?`<small class="f">${s[0]}</small>`:'');
-  });
-}
+    for (const k in LAYERS) {
+      const l = document.createElement('label');
+      l.innerHTML = `<input type="checkbox" id="L${k}" checked style="accent-color:${LAYERS[k][1]}">${LAYERS[k][0]}`;
+      $('layers').append(l);
+      $('L' + k).onchange = draw;
+    }
 
-function show(){
-  sel=null;data=analyse(fens[i]);
-  const g=data.g,side=g.turn()==='w'?'White':'Black';
-  $('status').textContent=g.in_checkmate()?side+' is checkmated.':side+' to move'+(g.in_check()?', in check':'')+(data.losing?'. Losing captures hidden: '+data.losing:'')+'.';
-  $('back').disabled=!i;$('next').disabled=i===fens.length-1;
-  paint();draw();
-}
-function tap(s){
-  const g=new Chess(fens[i]);
-  if(sel&&g.move({from:sel,to:s,promotion:'q'})){fens=fens.slice(0,i+1).concat(g.fen());i++;return show()}
-  const p=g.get(s);sel=p&&p.color===g.turn()?s:null;paint();
-}
-function scholar(){
-  const g=new Chess();fens=[g.fen()];
-  ['e4','e5','Bc4','Nc6','Qh5','Qf6','Qxe5+','Be7'].forEach(m=>{g.move(m);fens.push(g.fen())});
-  i=fens.length-1;show();
-}
-function load(){
-  const s=$('inp').value.trim(),t=new Chess();
-  $('err').textContent='';
-  if(t.load(s)){
-    const board=s.split(' ')[0];
-    if(board.split('K').length!==2||board.split('k').length!==2||new Chess(flip(s)).in_check()){$('err').textContent='That position isn’t legal. Check the kings and whose turn it is.';return}
-    fens=[s];
-  }else if(t.load_pgn(s,{sloppy:true})&&t.history().length){
-    fens=[t.fen()];while(t.undo())fens.unshift(t.fen());
-  }else{$('err').textContent='Couldn’t read that. Paste a full six-part FEN or a PGN move list.';return}
-  i=0;show();
-}
-const cells={};
-SQ.forEach(s=>{const b=cells[s]=document.createElement('button');b.type='button';b.onclick=()=>tap(s);$('board').append(b)});
-for(const k in LAYERS){
-  const l=document.createElement('label');
-  l.innerHTML=`<input type="checkbox" id="L${k}" checked style="accent-color:${LAYERS[k][1]}">${LAYERS[k][0]}`;
-  $('layers').append(l);$('L'+k).onchange=draw;
-}
-$('back').onclick=()=>{i--;show()};
-$('next').onclick=()=>{i++;show()};
-$('reset').onclick=scholar;
-$('load').onclick=load;
-scholar();
-</script></body></html>
+    $('back').onclick = () => { i--; show(); };
+    $('next').onclick = () => { i++; show(); };
+    $('reset').onclick = scholar;
+    $('load').onclick = load;
+
+    scholar();
+  </script>
+</body>
+</html>
